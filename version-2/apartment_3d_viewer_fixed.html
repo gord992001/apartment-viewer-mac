@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>宇宙公寓｜修正版互動 3D 模型</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171a20;color:#f4f4f4;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif}
+header{padding:12px 16px;background:#222832;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header strong{font-size:17px}header small{display:block;color:#bbc3ce;margin-top:3px}
+.tools{display:flex;gap:7px;flex-wrap:wrap;margin-left:auto}button{background:#374150;color:#fff;border:1px solid #667386;border-radius:8px;padding:8px 11px;cursor:pointer}button.active,button:hover{background:#b9473e}
+#view{height:calc(100vh - 105px);min-height:480px;position:relative}canvas{display:block;width:100%;height:100%}
+#hint{position:absolute;left:12px;top:12px;padding:9px 12px;background:#111c;color:#e5e9ef;border:1px solid #ffffff2a;border-radius:9px;font-size:12px;line-height:1.7;pointer-events:none}
+#info{position:absolute;right:12px;top:12px;padding:10px 12px;background:#111c;border:1px solid #ffffff2a;border-radius:9px;font-size:13px;max-width:230px}
+footer{padding:8px 14px;background:#222832;color:#b9c1cb;font-size:11px}
+@media(max-width:650px){header{align-items:flex-start} .tools{margin-left:0}#view{height:calc(100vh - 145px)}}
+</style>
+</head>
+<body>
+<header><div><strong>宇宙公寓｜互動 3D 格局（修正版）</strong><small>已補回「法庭」空間，重新安排臥室牆線，避免牆體穿過床鋪</small></div>
+<div class="tools"><button id="top">俯視</button><button id="iso" class="active">立體視角</button><button id="labels" class="active">房間標籤</button><button id="reset">重設視角</button></div></header>
+<main id="view"><div id="hint">左鍵拖曳：旋轉　｜　滾輪：縮放<br>右鍵拖曳：平移　｜　點房間：查看名稱</div><div id="info">模型空間：客廳、餐廳、廚房、主臥、次臥、法庭、浴室、廁所、玄關</div></main>
+<footer>依廣告示意圖重建；因原圖非比例施工圖，尺寸及門窗位置為推估，家具與法庭配置為示意。</footer>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+const host=document.querySelector('#view');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x252b33);
+const camera=new THREE.PerspectiveCamera(42,host.clientWidth/host.clientHeight,.1,100);
+camera.position.set(12,11,13);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(host.clientWidth,host.clientHeight);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.shadowMap.enabled=true;host.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,0,0);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.49;controls.minDistance=5;controls.maxDistance=28;
+scene.add(new THREE.HemisphereLight(0xffffff,0x777f8b,2));
+const sun=new THREE.DirectionalLight(0xffffff,2.1);sun.position.set(-8,15,9);sun.castShadow=true;scene.add(sun);
+const M=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const mats={slab:M(0xd8d2c7),wall:M(0xf3f0e8),wood:M(0x9c7048),wood2:M(0xb98e62),dark:M(0x51483f),fabric:M(0xb7b4ad),white:M(0xf7f3e9),blue:M(0x82b5c4),court:M(0xd8c9a8),glass:new THREE.MeshStandardMaterial({color:0x9ccbd6,roughness:.22,transparent:true,opacity:.7})};
+const root=new THREE.Group();scene.add(root);const pickables=[],tags=[];
+const W=10,D=8,H=2.55;
+function cube(x,y,z,sx,sy,sz,mat,name){const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),mat);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;root.add(o);if(name){o.userData.room=name;pickables.push(o)}return o}
+function floor(x,z,sx,sz,mat=mats.slab){cube(x,-.13,z,sx,.22,sz,mat)}
+function wx(x1,x2,z,h=H){if(x2>x1)cube((x1+x2)/2,h/2,z,x2-x1,h,.14,mats.wall)}
+function wz(x,z1,z2,h=H){if(z2>z1)cube(x,h/2,(z1+z2)/2,.14,h,z2-z1,mats.wall)}
+function label(t,x,z){let c=document.createElement('canvas');c.width=512;c.height=128;let g=c.getContext('2d');g.fillStyle='#202832dd';g.beginPath();g.roundRect(4,4,504,120,18);g.fill();g.fillStyle='white';g.font='bold 48px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(t,256,66);let s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));s.position.set(x,2.9,z);s.scale.set(2.1,.52,1);root.add(s);tags.push(s)}
+// Continuous slab with distinct room floor finishes
+floor(0,0,W,D);
+floor(-3.25,1.8,3.4,4.0,M(0xd4d7d2));       // wet/service zone
+floor(-.85,2.15,2.8,3.3,M(0xcdbb9d));       // main bedroom
+floor(3.15,2.15,3.2,3.3,M(0xd6cfc2));       // second bedroom
+floor(.9,-.05,2.5,3.7,mats.court);           // courtroom
+floor(-.85,-2.55,3.0,2.7,M(0xd4c6ae));      // kitchen/dining
+floor(3.2,-2.45,3.4,2.9,M(0xd9d5cd));       // living
+// Outer walls, with front entry opening
+wz(-5,-4,4);wz(5,-4,4);wx(-5,5,-4);wx(-5,3.8,4);wx(4.65,5,4);
+// Room boundaries with door gaps; deliberately clear of beds and furniture
+// Main bedroom: back-left. Divider from bathroom/service and court
+wz(-2.35,.45,4);wx(-2.35,-.35, .45); // small divider segment, door opening toward hall
+// Bedroom divider: vertical line between two bedrooms, no crossing either bed
+wz(1.45,.55,4);
+// Front edge of bedrooms, gaps for doors
+wx(-2.35,-1.15,.55);wx(-.45,1.45,.55);wx(1.45,2.2,.55);wx(3.05,5,.55);
+// Bathroom/service partitions on left side
+wz(-3.65,-1.9,4);wx(-5,-3.65,1.85);wx(-5,-3.65,-.35);wz(-3.65,-4,-2.7);
+// Courtroom right/central divider, entry gap
+wz(2.2,-1.8,.55);wx(.0,2.2,-1.8); // court open to living through front side gap
+// kitchen / living partial divider, keep circulation open
+wz(-2.35,-3.9,-1.25);
+// Beds sit entirely inside bedroom footprints, no partition crosses their footprint
+cube(-.55,.22,2.55,1.75,.28,1.95,mats.wood,'主臥床');cube(-.55,.42,2.55,1.68,.18,1.86,mats.white);cube(-.55,.55,1.82,1.68,.12,.42,mats.blue);
+cube(3.2,.22,2.55,1.72,.28,1.95,mats.wood,'次臥床');cube(3.2,.42,2.55,1.65,.18,1.86,mats.white);cube(3.2,.55,1.82,1.65,.12,.42,mats.blue);
+// wardrobes
+cube(-1.9,.95,3.55,.55,1.8,.55,mats.wood2);cube(4.45,.95,3.55,.55,1.8,.55,mats.wood2);
+// Kitchen counters and island
+cube(-4.45,.48,-2.5,.62,.96,2.5,mats.white,'廚房');cube(-4.45,1.0,-2.5,.68,.08,2.55,mats.slab);cube(-4.45,1.06,-3.15,.4,.04,.48,mats.dark);
+cube(-3.1,.48,-2.9,1.55,.96,.65,mats.wood2);
+// dining table and chairs
+cube(-1.55,.78,-2.85,1.5,.14,.85,mats.wood,'餐廳');for(const [x,z] of [[-2.2,-3.5],[-.9,-3.5],[-2.2,-2.2],[-.9,-2.2]])cube(x,.38,z,.38,.68,.38,mats.fabric);
+// Living room sofa and coffee table
+cube(3.1,.45,-3.0,2.15,.72,.82,mats.fabric,'客廳');cube(3.1,.83,-3.34,2.15,.38,.16,mats.white);cube(2.8,.28,-1.8,1.1,.12,.62,mats.wood2);cube(4.45,.55,-2.25,.48,1.0,.14,mats.dark);
+// Courtroom (法庭): judge bench, clerk desk, two counsel tables, visitor benches
+cube(.95,.62,.05,1.65,.85,.42,mats.wood,'法庭');cube(.95,1.08,.05,1.72,.12,.46,mats.wood2);
+cube(.95,.38,-.72,1.15,.12,.48,mats.wood2);cube(.95,.38,.85,1.15,.12,.48,mats.wood2);
+for(const x of [.35,1.55]){cube(x,.22,-1.18,.34,.42,.34,mats.dark);cube(x,.22,1.25,.34,.42,.34,mats.dark)}
+// Service fixtures
+cube(-4.25,.18,2.65,1.0,.14,1.2,mats.glass,'浴室');cube(-4.25,.35,2.65,.84,.28,1.0,mats.blue);
+cube(-3.15,.4,2.85,.58,.72,.58,mats.white,'洗手間');cube(-3.15,.82,2.85,.44,.08,.44,mats.white);
+cube(-3.15,.3,1.35,.58,.55,.62,mats.white,'廁所');
+// Entry cabinet and front door marker
+cube(4.45,.48,-.15,.45,.95,1.25,mats.wood2,'玄關');
+// Windows
+for(const z of [-2.8,-.8,1.4])cube(-4.99,1.55,z,.035,1.0,1.0,mats.glass);
+for(const x of [-3.2,-.7,2.8])cube(x,1.55,3.99,1.0,1.0,.035,mats.glass);
+// Room names
+label('廚房',-4.1,-2.0);label('餐廳',-1.55,-2.85);label('客廳',3.1,-2.75);
+label('主臥',-.55,3.0);label('次臥',3.2,3.0);label('法庭',.95,-.05);
+label('浴室',-4.25,3.25);label('洗手間／廁所',-3.2,1.0);label('玄關',4.45,-.2);
+// Ground plane
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(100,100),M(0x252b33));ground.rotation.x=-Math.PI/2;ground.position.y=-.27;scene.add(ground);
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
+renderer.domElement.addEventListener('click',e=>{const r=renderer.domElement.getBoundingClientRect();mouse.x=(e.clientX-r.left)/r.width*2-1;mouse.y=-(e.clientY-r.top)/r.height*2+1;ray.setFromCamera(mouse,camera);let hit=ray.intersectObjects(pickables,false)[0];if(hit)document.querySelector('#info').textContent='選取空間：'+hit.object.userData.room+'（示意配置）'});
+function view(top){if(top){camera.position.set(0,19,.01);controls.target.set(0,0,0)}else{camera.position.set(12,11,13);controls.target.set(0,0,0)}controls.update()}
+document.querySelector('#top').onclick=()=>{view(true);document.querySelector('#top').classList.add('active');document.querySelector('#iso').classList.remove('active')};
+document.querySelector('#iso').onclick=()=>{view(false);document.querySelector('#iso').classList.add('active');document.querySelector('#top').classList.remove('active')};
+document.querySelector('#reset').onclick=()=>view(false);
+document.querySelector('#labels').onclick=e=>{let on=!tags[0].visible;tags.forEach(t=>t.visible=on);e.target.classList.toggle('active',on)};
+window.addEventListener('resize',()=>{camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();renderer.setSize(host.clientWidth,host.clientHeight)});
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}animate();
+</script></body></html>
