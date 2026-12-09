@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>宇宙公寓｜互動式 3D 格局模型</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#171a1f;color:#f4f4f4;font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;overflow:hidden}
+#app{position:fixed;inset:0;display:grid;grid-template-rows:auto 1fr auto}header{z-index:2;padding:12px 18px;background:#20242b;border-bottom:1px solid #3b414b;display:flex;align-items:center;gap:14px;flex-wrap:wrap}header strong{font-size:17px}header span{font-size:12px;color:#b9c0ca}.tools{display:flex;gap:7px;flex-wrap:wrap;margin-left:auto}button{background:#343b46;color:#f4f4f4;border:1px solid #596372;border-radius:8px;padding:8px 12px;cursor:pointer;font-size:13px}button:hover,button.active{background:#b9473e;border-color:#e17b70}#view{position:relative;min-height:0}canvas{display:block;width:100%;height:100%}#hint{position:absolute;left:14px;top:14px;padding:9px 12px;background:#171a1fcc;border:1px solid #ffffff24;border-radius:9px;color:#d9dee6;font-size:12px;line-height:1.7;pointer-events:none}#roomtag{position:absolute;right:14px;top:14px;background:#171a1fcc;border:1px solid #ffffff24;border-radius:9px;padding:10px 12px;font-size:12px;color:#e3e7ed;max-width:210px}footer{padding:8px 14px;background:#20242b;border-top:1px solid #3b414b;color:#aeb6c1;font-size:11px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+@media(max-width:600px){header{padding:9px}header strong{font-size:14px}.tools{margin-left:0}button{padding:7px 9px;font-size:12px}#roomtag{max-width:145px}}
+</style>
+</head>
+<body><div id="app"><header><div><strong>宇宙公寓｜互動式 3D 格局</strong><br><span>依照上傳房屋廣告圖重建・初步示意模型</span></div><div class="tools"><button id="top">俯視</button><button id="iso" class="active">立體視角</button><button id="roof">顯示屋頂</button><button id="labels" class="active">房間標籤</button><button id="reset">重設視角</button></div></header><main id="view"><div id="hint">滑鼠左鍵拖曳：旋轉<br>滾輪：縮放　｜　右鍵拖曳：平移<br>觸控螢幕：雙指縮放、單指旋轉</div><div id="roomtag">點選模型中的房間，可查看空間名稱。</div></main><footer><span>估算模型｜室內約 82.8 m²（約 25 坪）</span><span>尺寸、牆位、門窗及家具為視覺推估，非施工圖</span></footer></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import {OrbitControls} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js';
+const host=document.querySelector('#view');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x252a31);
+const camera=new THREE.PerspectiveCamera(42,host.clientWidth/host.clientHeight,.1,200);camera.position.set(12,11,13);
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(host.clientWidth,host.clientHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;host.appendChild(renderer.domElement);
+const controls=new OrbitControls(camera,renderer.domElement);controls.target.set(0,0,0);controls.enableDamping=true;controls.dampingFactor=.06;controls.maxPolarAngle=Math.PI*.49;controls.minDistance=5;controls.maxDistance=28;
+scene.add(new THREE.HemisphereLight(0xffffff,0x7c8490,2));const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(-7,14,9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);scene.add(sun);
+const mat=(c,r=.85)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const floorMat=mat(0xd8d1c3),wallMat=mat(0xf0eee8),cutMat=mat(0xe6e1d7),wood=mat(0x9a7049),wood2=mat(0xb68a5b),dark=mat(0x51473e),glass=new THREE.MeshStandardMaterial({color:0x9ccbd6,roughness:.2,metalness:.1}),fabric=mat(0xaaa9a1),blue=mat(0x7faeba),white=mat(0xf8f5ed);
+const root=new THREE.Group();scene.add(root);const clickable=[];const labels=[];const W=10.2,D=8.1,H=2.65;
+function box(parent,x,y,z,sx,sy,sz,m,name){const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);if(name){o.userData.room=name;clickable.push(o)}return o}
+function floor(x,z,sx,sz,color=floorMat){box(root,x,-.12,z,sx,.22,sz,color)}
+function wall(x,z,len,thick=.14,h=H,axis='x',m=wallMat){return axis==='x'?box(root,x,h/2,z,len,h,thick,m):box(root,x,h/2,z,thick,h,len,m)}
+function roomLabel(name,x,z){const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d');g.fillStyle='rgba(30,34,39,.78)';g.roundRect(4,4,504,120,18);g.fill();g.font='bold 48px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';g.fillText(name,256,65);const tex=new THREE.CanvasTexture(c);const s=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,depthWrite:false}));s.position.set(x,2.9,z);s.scale.set(2.0,.5,1);root.add(s);labels.push(s)}
+// One-piece apartment slab and perimeter walls, with openings represented by separated wall runs.
+floor(0,0,W,D);
+// Exterior perimeter
+wall(-W/2,0, D,.16,H,'z'); wall(W/2,0,D,.16,H,'z');
+wall(0,-D/2,W,.16,H,'x'); wall(-2.0,D/2,6.2,.16,H,'x'); wall(4.2,D/2,1.8,.16,H,'x');
+// Internal divisions: west service core, upper bedrooms, central tatami room, living/dining below
+wall(-2.35,-1.2,3.0,.12,2.35,'z'); // kitchen/living edge
+wall(-.2,-2.25,4.3,.12,2.35,'x'); // living / tatami edge
+wall(1.95,-.2,3.8,.12,2.35,'z'); // tatami / bedroom side
+wall(-1.35,-1.55,2.7,.12,2.35,'x'); // bath/utility partition
+wall(-1.35,1.45,2.6,.12,2.35,'x');
+wall(.35,2.05,3.0,.12,2.35,'x'); // bedroom divider
+wall(2.0,1.05,2.0,.12,2.35,'z');
+// floor surface accents for room zones
+floor(-3.15,-1.65,3.7,4.6,mat(0xd5d7d2));floor(-.8,2.05,3.0,3.6,mat(0xd8c8a9));floor(3.1,2.05,3.4,3.6,mat(0xd5d0c6));floor(1.0,-.2,2.4,3.8,mat(0xd8c8a9));
+// Kitchen counter and sink / cooktop
+box(root,-4.35, .48,-1.2, .65,.96,3.3,white,'廚房');box(root,-4.35,1.0,-1.2,.72,.08,3.35,cutMat);box(root,-4.35,1.06,-2.25,.42,.04,.55,glass);box(root,-4.35,1.06,-.15,.42,.04,.55,dark);
+// dining table
+box(root,-1.8,.78,-2.65,1.65,.14,.95,wood,'餐廳');for(const [x,z] of [[-2.55,-3.35],[-1.05,-3.35],[-2.55,-1.95],[-1.05,-1.95]])box(root,x,.38,z,.42,.72,.42,fabric);
+// living sofa and coffee table
+box(root,2.5,.48,-2.9,2.2,.75,.85,fabric,'客廳');box(root,2.5,.88,-3.28,2.2,.42,.18,white);box(root,2.45,.35,-1.35,1.15,.12,.65,wood2);box(root,4.15,.65,-2.4,.55,1.1,.12,dark);
+// Tatami room, low table, futon
+box(root,1.0,.12,.0,2.4,.12,3.35,mat(0xc7b38b),'和室');box(root,1.05,.32,.15,1.0,.22,.7,wood2);box(root,1.1,.48,1.15,1.6,.18,.85,white);
+// Main bedroom upper-left
+box(root,-.85,.28,2.15,2.05,.32,2.0,wood,'主臥');box(root,-.85,.62,2.15,1.95,.35,1.9,white);box(root,-.85,.88,1.45,1.95,.18,.5,blue);box(root,-.85,1.0,2.95,1.95,.18,.35,white);box(root,-2.0,.95,3.35,.6,1.8,.35,wood2);
+// Second bedroom upper-right
+box(root,3.35,.3,2.15,1.65,.35,2.0,wood,'次臥');box(root,3.35,.62,2.15,1.55,.3,1.9,white);box(root,3.35,.85,1.55,1.55,.16,.45,blue);box(root,4.45,.95,3.35,.45,1.8,.35,wood2);
+// Bathroom / washroom west side
+box(root,-4.0,.18,2.35,1.0,.15,1.2,glass,'浴室');box(root,-4.0,.35,2.35,.88,.28,1.05,blue);box(root,-3.15,.42,2.9,.55,.75,.55,white,'洗手間');box(root,-3.15,.84,2.9,.42,.08,.42,white);box(root,-3.15,.3,1.55,.6,.55,.65,white,'廁所');
+// Entry storage and shoe cabinet
+box(root,4.35,.48,-.15,.45,.95,1.5,wood2,'玄關');box(root,4.55,.98,-.15,.5,.08,1.5,white);
+// windows on outer walls (visual panels)
+for(const z of [-2.8,-.8,1.2])box(root,-5.0,1.55,z,.035,1.0,1.05,glass);
+for(const x of [-3.3,-1.2,1.0,3.2])box(root,x,1.55,4.05,1.0,1.0,.035,glass);
+for(const x of [2.5,4.2])box(root,x,1.55,-4.05,1.0,1.0,.035,glass);
+// Low perimeter cutaway wall accents to clarify the footprint
+// room labels
+roomLabel('廚房',-4.0,-1.1);roomLabel('餐廳',-1.8,-2.7);roomLabel('客廳',2.7,-2.7);roomLabel('和室',1.0,.25);roomLabel('主臥',-.8,2.2);roomLabel('次臥',3.3,2.2);roomLabel('浴室／洗手間',-3.7,2.8);roomLabel('玄關',4.35,-.1);
+// simple ground plane and grid
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(200,200),mat(0x252a31));ground.rotation.x=-Math.PI/2;ground.position.y=-.26;scene.add(ground);
+// roof represented as translucent slab, hidden initially
+const roofMat=new THREE.MeshStandardMaterial({color:0xc5cbd2,transparent:true,opacity:.28,roughness:1,side:THREE.DoubleSide});const roof=new THREE.Mesh(new THREE.BoxGeometry(W+.15,.12,D+.15),roofMat);roof.position.y=H+.12;root.add(roof);roof.visible=false;
+const raycaster=new THREE.Raycaster(),mouse=new THREE.Vector2();renderer.domElement.addEventListener('click',e=>{const r=renderer.domElement.getBoundingClientRect();mouse.x=((e.clientX-r.left)/r.width)*2-1;mouse.y=-((e.clientY-r.top)/r.height)*2+1;raycaster.setFromCamera(mouse,camera);const hits=raycaster.intersectObjects(clickable,false);if(hits.length){const n=hits[0].object.userData.room;document.querySelector('#roomtag').textContent='選取空間：'+n+'（家具與隔間為示意配置）';}});
+function setView(top){if(top){camera.position.set(0,19,.01);controls.target.set(0,0,0);controls.update();}else{camera.position.set(12,11,13);controls.target.set(0,0,0);controls.update();}}
+document.querySelector('#top').onclick=()=>{setView(true);document.querySelector('#top').classList.add('active');document.querySelector('#iso').classList.remove('active')};document.querySelector('#iso').onclick=()=>{setView(false);document.querySelector('#iso').classList.add('active');document.querySelector('#top').classList.remove('active')};document.querySelector('#roof').onclick=e=>{roof.visible=!roof.visible;e.target.classList.toggle('active',roof.visible);e.target.textContent=roof.visible?'隱藏屋頂':'顯示屋頂'};document.querySelector('#labels').onclick=e=>{const on=labels[0].visible;labels.forEach(x=>x.visible=!on);e.target.classList.toggle('active',!on)};document.querySelector('#reset').onclick=()=>setView(false);
+function resize(){camera.aspect=host.clientWidth/host.clientHeight;camera.updateProjectionMatrix();renderer.setSize(host.clientWidth,host.clientHeight)}window.addEventListener('resize',resize);
+function animate(){requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}animate();
+</script></body></html>
